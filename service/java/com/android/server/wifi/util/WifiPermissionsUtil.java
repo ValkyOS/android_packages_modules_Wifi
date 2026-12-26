@@ -268,10 +268,12 @@ public class WifiPermissionsUtil {
             currentAttrib = nextAttrib;
         }
         // If the app did not renounce location, check if "neverForLocation" is set.
-        PackageManager pm = mContext.getPackageManager();
         long ident = Binder.clearCallingIdentity();
         try {
-            PackageInfo pkgInfo = pm.getPackageInfo(packageName,
+            // The calling app may be installed only in a secondary user or profile.
+            Context userContext = mContext.createPackageContextAsUser(mContext.getPackageName(), 0,
+                    UserHandle.getUserHandleForUid(uid));
+            PackageInfo pkgInfo = userContext.getPackageManager().getPackageInfo(packageName,
                     GET_PERMISSIONS | MATCH_UNINSTALLED_PACKAGES);
             int requestedPermissionsLength = pkgInfo.requestedPermissions == null
                     || pkgInfo.requestedPermissionsFlags == null ? 0

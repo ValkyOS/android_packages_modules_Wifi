@@ -1644,6 +1644,16 @@ public class WifiPermissionsUtilTest extends WifiBaseTest {
                 .thenReturn(PermissionManager.PERMISSION_SOFT_DENIED);
 
         setupTestCase();
+        // Only the calling user's package manager can find the app.
+        int flags = GET_PERMISSIONS | MATCH_UNINSTALLED_PACKAGES;
+        when(mMockPkgMgr.getPackageInfo(TEST_PACKAGE_NAME, flags))
+                .thenThrow(new PackageManager.NameNotFoundException());
+        when(mMockContext.createPackageContextAsUser(TEST_WIFI_STACK_APK_NAME, 0,
+                UserHandle.getUserHandleForUid(mUid))).thenReturn(mUserContext);
+        when(mUserContext.getPackageManager()).thenReturn(mPackageManager);
+        when(mPackageManager.getPackageInfo(TEST_PACKAGE_NAME, flags))
+                .thenReturn(mPackagePermissionInfo);
+
         WifiPermissionsUtil codeUnderTest = new WifiPermissionsUtil(mMockPermissionsWrapper,
                 mMockContext, mMockUserManager, mWifiInjector);
         codeUnderTest.enableVerboseLogging(true);
@@ -1654,6 +1664,15 @@ public class WifiPermissionsUtilTest extends WifiBaseTest {
         // does not get blamed for location access when they already disavowed location.
         verify(mPermissionManager, never()).checkPermissionForDataDelivery(
                 eq(Manifest.permission.ACCESS_FINE_LOCATION), any(), any());
+
+        // If the lookup fails, the caller still needs fine location permission.
+        when(mLocationManager.isLocationEnabledForUser(any())).thenReturn(true);
+        when(mPackageManager.getPackageInfo(TEST_PACKAGE_NAME, flags))
+                .thenThrow(new PackageManager.NameNotFoundException());
+        assertFalse(codeUnderTest.checkNearbyDevicesPermission(attributionSource, true, ""));
+        verify(mPermissionManager).checkPermissionForDataDelivery(
+                eq(Manifest.permission.ACCESS_FINE_LOCATION), eq(attributionSource), any());
+        verify(mMockPkgMgr, never()).getPackageInfo(TEST_PACKAGE_NAME, flags);
     }
 
     /**
